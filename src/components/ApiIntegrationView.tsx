@@ -62,9 +62,21 @@ export function ApiIntegrationView({
           </span>
         </div>
         <div className="px-5 py-3.5 flex items-center justify-between text-sm">
-          <span className="text-slate-500">LTA Endpoint</span>
+          <span className="text-slate-500">Carpark Lots Endpoint</span>
           <span className="font-mono text-xs text-slate-700 truncate max-w-[340px]">
             datamall2.mytransport.sg/ltaodataservice/CarParkAvailabilityv2
+          </span>
+        </div>
+        <div className="px-5 py-3.5 flex items-center justify-between text-sm">
+          <span className="text-slate-500">Traffic Incidents Endpoint</span>
+          <span className="font-mono text-xs text-slate-700 truncate max-w-[340px]">
+            datamall2.mytransport.sg/ltaodataservice/TrafficIncidents
+          </span>
+        </div>
+        <div className="px-5 py-3.5 flex items-center justify-between text-sm">
+          <span className="text-slate-500">Train Alerts Endpoint</span>
+          <span className="font-mono text-xs text-slate-700 truncate max-w-[340px]">
+            datamall2.mytransport.sg/ltaodataservice/TrainServiceAlerts
           </span>
         </div>
         <div className="px-5 py-3.5 flex items-center justify-between text-sm">
@@ -89,7 +101,7 @@ export function ApiIntegrationView({
           1. Set <span className="font-mono text-slate-900">LTA_ACCOUNT_KEY</span> in AI Studio Settings &rarr; Secrets (or <span className="font-mono text-slate-900">.env</span>).
         </p>
         <p>
-          2. <span className="font-mono text-slate-900">/api/carparkavailable.ts</span> sends <span className="font-mono text-slate-900">AccountKey: &lt;LTA_ACCOUNT_KEY&gt;</span> server-side and refreshes every 20 seconds.
+          2. <span className="font-mono text-slate-900">/api/carparkavailable.ts</span>, <span className="font-mono text-slate-900">/api/trafficincidents.ts</span>, and <span className="font-mono text-slate-900">/api/trainalerts.ts</span> send <span className="font-mono text-slate-900">AccountKey: &lt;LTA_ACCOUNT_KEY&gt;</span> server-side.
         </p>
       </div>
     </div>

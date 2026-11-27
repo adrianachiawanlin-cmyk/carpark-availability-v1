@@ -6,7 +6,7 @@ export type AvailabilityStatus = 'available' | 'limited' | 'full';
 
 export type SortOption = 'nearest' | 'lots_desc' | 'rate_asc' | 'name_asc';
 
-export type ActiveView = 'directory' | 'saved' | 'api';
+export type ActiveView = 'directory' | 'traffic' | 'saved' | 'api';
 
 export interface LotBreakdown {
   available: number;
@@ -74,4 +74,56 @@ export interface CarParkDataProvider {
   providerName: string;
   fetchAllCarParks(): Promise<CarPark[]>;
   fetchAvailabilityByPostalCode(postalCode: string): Promise<CarParkWithDistance[]>;
+}
+
+export interface DataGovRateInfo {
+  _id: number;
+  carpark: string;
+  category: string;
+  weekdays_rate_1: string;
+  weekdays_rate_2: string;
+  saturday_rate: string;
+  sunday_publicholiday_rate: string;
+}
+
+export interface DirectionsStep {
+  instruction: string;
+  distanceMeters: number;
+}
+
+export interface DirectionsRoute {
+  destinationId: string;
+  originLabel: string;
+  source: 'osrm' | 'direct';
+  distanceKm: number;
+  durationMinutes: number;
+  coordinates: [number, number][];
+  steps: DirectionsStep[];
+}
+
+export interface TrafficIncident {
+  id: string;
+  type: string;
+  latitude: number;
+  longitude: number;
+  message: string;
+}
+
+export interface TrainAffectedSegment {
+  line: string;
+  direction: string;
+  stations: string;
+  freePublicBus: string;
+  freeMrtShuttle: string;
+}
+
+export interface TrainAlertMessage {
+  content: string;
+  createdDate: string;
+}
+
+export interface TrainServiceAlertData {
+  status: 1 | 2;
+  affectedSegments: TrainAffectedSegment[];
+  messages: TrainAlertMessage[];
 }

@@ -9,6 +9,10 @@ import {
   AvailabilityStatus,
   CarPark,
   CarParkWithDistance,
+  DataGovRateInfo,
+  DirectionsStep,
+  TrafficIncident,
+  TrainServiceAlertData,
   VehicleLotType,
 } from '../types/carpark';
 
@@ -84,6 +88,96 @@ export async function fetchHealthStatus(): Promise<ApiHealthStatus | null> {
  * When `LTA_ACCOUNT_KEY` is configured on the server, live LTA DataMall
  * records (20s refresh) are returned; otherwise it falls back to preview data.
  */
+export async function fetchCarParkRates(
+  carParkName: string
+): Promise<DataGovRateInfo | null> {
+  try {
+    const res = await fetch(`/api/carparkrates?q=${encodeURIComponent(carParkName)}`);
+    if (!res.ok) return null;
+    const data = (await res.json()) as { records?: DataGovRateInfo[] };
+    return data.records?.[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchDirections(
+  fromLat: number,
+  fromLng: number,
+  toLat: number,
+  toLng: number
+): Promise<{
+  source: 'osrm' | 'direct';
+  distanceKm: number;
+  durationMinutes: number;
+  coordinates: [number, number][];
+  steps: DirectionsStep[];
+} | null> {
+  try {
+    const params = new URLSearchParams({
+      fromLat: String(fromLat),
+      fromLng: String(fromLng),
+      toLat: String(toLat),
+      toLng: String(toLng),
+    });
+    const res = await fetch(`/api/directions?${params.toString()}`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchTrafficIncidents(): Promise<{
+  source: 'lta-datamall' | 'preview' | 'fallback';
+  configured: boolean;
+  incidents: TrafficIncident[];
+  lastUpdated: string;
+}> {
+  try {
+    const res = await fetch('/api/trafficincidents');
+    const data = await res.json();
+    return {
+      source: data.source ?? 'preview',
+      configured: Boolean(data.configured),
+      incidents: Array.isArray(data.incidents) ? data.incidents : [],
+      lastUpdated: data.lastUpdated ?? new Date().toISOString(),
+    };
+  } catch {
+    return {
+      source: 'preview',
+      configured: false,
+      incidents: [],
+      lastUpdated: new Date().toISOString(),
+    };
+  }
+}
+
+export async function fetchTrainServiceAlerts(): Promise<{
+  source: 'lta-datamall' | 'preview' | 'fallback';
+  configured: boolean;
+  alert: TrainServiceAlertData;
+  lastUpdated: string;
+}> {
+  try {
+    const res = await fetch('/api/trainalerts');
+    const data = await res.json();
+    return {
+      source: data.source ?? 'preview',
+      configured: Boolean(data.configured),
+      alert: data.alert ?? { status: 1, affectedSegments: [], messages: [] },
+      lastUpdated: data.lastUpdated ?? new Date().toISOString(),
+    };
+  } catch {
+    return {
+      source: 'preview',
+      configured: false,
+      alert: { status: 1, affectedSegments: [], messages: [] },
+      lastUpdated: new Date().toISOString(),
+    };
+  }
+}
+
 export async function fetchCarParkFeed(): Promise<CarParkFetchResult> {
   try {
     const res = await fetch('/api/carparkavailable');

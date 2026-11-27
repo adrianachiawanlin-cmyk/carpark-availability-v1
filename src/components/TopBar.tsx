@@ -4,6 +4,8 @@ interface TopBarProps {
   activeView: ActiveView;
   onSelectView: (view: ActiveView) => void;
   savedCount: number;
+  incidentCount: number;
+  hasTrainDisruption: boolean;
   isRefreshing: boolean;
   onRefreshLots: () => void;
 }
@@ -12,11 +14,21 @@ export function TopBar({
   activeView,
   onSelectView,
   savedCount,
+  incidentCount,
+  hasTrainDisruption,
   isRefreshing,
   onRefreshLots,
 }: TopBarProps) {
   const navItems: { id: ActiveView; label: string }[] = [
     { id: 'directory', label: 'Explore' },
+    {
+      id: 'traffic',
+      label: hasTrainDisruption
+        ? `Traffic & MRT (${incidentCount} · Alert)`
+        : incidentCount > 0
+          ? `Traffic & MRT (${incidentCount})`
+          : 'Traffic & MRT',
+    },
     { id: 'saved', label: savedCount > 0 ? `Saved (${savedCount})` : 'Saved' },
     { id: 'api', label: 'LTA DataMall' },
   ];
@@ -34,7 +46,7 @@ export function TopBar({
 
         <nav
           aria-label="Primary navigation"
-          className="flex items-center gap-6 text-sm"
+          className="flex items-center gap-6 text-sm overflow-x-auto"
         >
           {navItems.map((item) => {
             const isActive = activeView === item.id;

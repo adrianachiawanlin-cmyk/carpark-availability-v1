@@ -4,9 +4,12 @@ import { CarParkDetailSheet } from './components/CarParkDetailSheet';
 import { MinimalDirectory } from './components/MinimalDirectory';
 import { SingaporeMap } from './components/SingaporeMap';
 import { TopBar } from './components/TopBar';
+import { TrafficAndTrainView } from './components/TrafficAndTrainView';
 import { calculateHaversineKm, resolvePostalCode } from './data/singaporePostalSectors';
 import {
   fetchCarParkFeed,
+  fetchTrafficIncidents,
+  fetchTrainServiceAlerts,
   getLotsForVehicle,
   simulateLotDelta,
 } from './services/carParkService';
@@ -15,6 +18,9 @@ import {
   CarPark,
   CarParkCategory,
   CarParkWithDistance,
+  DirectionsRoute,
+  TrafficIncident,
+  TrainServiceAlertData,
   VehicleLotType,
 } from './types/carpark';
 
@@ -22,6 +28,14 @@ const SAVED_STORAGE_KEY = 'parksg_saved_carparks_v1';
 
 export default function App() {
   const [carParks, setCarParks] = useState<CarPark[]>([]);
+  const [trafficIncidents, setTrafficIncidents] = useState<TrafficIncident[]>([]);
+  const [trainAlert, setTrainAlert] = useState<TrainServiceAlertData>({
+    status: 1,
+    affectedSegments: [],
+    messages: [],
+  });
+  const [showTrafficOnMap, setShowTrafficOnMap] = useState(false);
+
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [activeView, setActiveView] = useState<ActiveView>('directory');
@@ -36,6 +50,7 @@ export default function App() {
   const [vehicleType, setVehicleType] = useState<VehicleLotType>('C');
 
   const [selectedCarParkId, setSelectedCarParkId] = useState<string | null>(null);
+  const [activeRoute, setActiveRoute] = useState<DirectionsRoute | null>(null);
   const [savedIds, setSavedIds] = useState<Set<string>>(() => {
     try {
       const raw = localStorage.getItem(SAVED_STORAGE_KEY);
@@ -52,19 +67,26 @@ export default function App() {
   const loadFeed = useCallback(async (manualRefresh = false) => {
     if (manualRefresh) setIsRefreshing(true);
 
-    const result = await fetchCarParkFeed();
+    const [carParkRes, trafficRes, trainRes] = await Promise.all([
+      fetchCarParkFeed(),
+      fetchTrafficIncidents(),
+      fetchTrainServiceAlerts(),
+    ]);
 
-    setFeedSource(result.source);
-    setIsLtaConfigured(result.configured);
-    setFeedError(result.error);
+    setFeedSource(carParkRes.source);
+    setIsLtaConfigured(carParkRes.configured);
+    setFeedError(carParkRes.error);
 
-    if (result.source === 'preview' && manualRefresh) {
+    if (carParkRes.source === 'preview' && manualRefresh) {
       setCarParks((prev) =>
-        prev.length > 0 ? simulateLotDelta(prev) : result.carParks
+        prev.length > 0 ? simulateLotDelta(prev) : carParkRes.carParks
       );
     } else {
-      setCarParks(result.carParks);
+      setCarParks(carParkRes.carParks);
     }
+
+    setTrafficIncidents(trafficRes.incidents);
+    setTrainAlert(trainRes.alert);
 
     setLastSyncedAt(
       new Date().toLocaleTimeString('en-SG', {
@@ -156,7 +178,6 @@ export default function App() {
     vehicleType,
   ]);
 
-  // Select exact postal match if present when searching a postal code, or clear when search is empty
   useEffect(() => {
     if (activeView === 'directory' && !hasActiveSearch) {
       setSelectedCarParkId(null);
@@ -180,6 +201,12 @@ export default function App() {
     [displayedCarParks, selectedCarParkId]
   );
 
+  useEffect(() => {
+    if (!selectedCarParkId || (activeRoute && activeRoute.destinationId !== selectedCarParkId)) {
+      setActiveRoute(null);
+    }
+  }, [selectedCarParkId, activeRoute]);
+
   const handleToggleSave = (id: string) => {
     setSavedIds((prev) => {
       const next = new Set(prev);
@@ -201,6 +228,8 @@ export default function App() {
         activeView={activeView}
         onSelectView={setActiveView}
         savedCount={savedIds.size}
+        incidentCount={trafficIncidents.length}
+        hasTrainDisruption={trainAlert.status === 2}
         isRefreshing={isRefreshing}
         onRefreshLots={() => loadFeed(true)}
       />
@@ -214,6 +243,12 @@ export default function App() {
             errorMessage={feedError}
           />
         </main>
+      ) : activeView === 'traffic' ? (
+        <TrafficAndTrainView
+          incidents={trafficIncidents}
+          trainAlert={trainAlert}
+          lastSyncedAt={lastSyncedAt}
+        />
       ) : (
         <main className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
           <MinimalDirectory
@@ -240,13 +275,24 @@ export default function App() {
               onSelectCarPark={setSelectedCarParkId}
               postalLookup={postalLookup}
               vehicleType={vehicleType}
+              activeRoute={activeRoute}
+              trafficIncidents={trafficIncidents}
+              showTrafficIncidents={showTrafficOnMap}
+              onToggleTrafficIncidents={() => setShowTrafficOnMap((v) => !v)}
             />
 
             <CarParkDetailSheet
               carPark={selectedCarPark}
+              allCarParks={carParks}
+              postalLookup={postalLookup}
               isSaved={selectedCarPark ? savedIds.has(selectedCarPark.id) : false}
               onToggleSave={handleToggleSave}
-              onClose={() => setSelectedCarParkId(null)}
+              onClose={() => {
+                setSelectedCarParkId(null);
+                setActiveRoute(null);
+              }}
+              activeRoute={activeRoute}
+              onSetRoute={setActiveRoute}
             />
           </div>
         </main>

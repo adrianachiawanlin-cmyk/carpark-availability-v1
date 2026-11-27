@@ -1,7 +1,13 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import { getAvailabilityStatus, getLotsForVehicle } from '../services/carParkService';
-import { CarParkWithDistance, PostalLookupResult, VehicleLotType } from '../types/carpark';
+import {
+  CarParkWithDistance,
+  DirectionsRoute,
+  PostalLookupResult,
+  TrafficIncident,
+  VehicleLotType,
+} from '../types/carpark';
 
 interface SingaporeMapProps {
   carParks: CarParkWithDistance[];
@@ -9,6 +15,12 @@ interface SingaporeMapProps {
   onSelectCarPark: (id: string) => void;
   postalLookup: PostalLookupResult | null;
   vehicleType: VehicleLotType;
+  activeRoute: DirectionsRoute | null;
+  trafficIncidents?: TrafficIncident[];
+  showTrafficIncidents?: boolean;
+  onToggleTrafficIncidents?: () => void;
+  selectedIncidentId?: string | null;
+  onSelectIncident?: (id: string) => void;
 }
 
 const SINGAPORE_BOUNDS: L.LatLngBoundsExpression = [
@@ -43,6 +55,27 @@ function createFoliumPinIcon(color: string, isSelected: boolean): L.DivIcon {
   });
 }
 
+function createTrafficWarningIcon(color: string, isSelected: boolean): L.DivIcon {
+  const scale = isSelected ? 1.25 : 1;
+  const stroke = isSelected ? '#0f172a' : '#ffffff';
+
+  const svg = `
+    <svg width="24" height="24" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="transform: scale(${scale}); transform-origin: 12px 12px; filter: drop-shadow(0 1px 2px rgba(15,23,42,0.3));">
+      <path d="M12 2L22 20H2L12 2Z" fill="${color}" stroke="${stroke}" stroke-width="1.8" stroke-linejoin="round" />
+      <text x="12" y="17" text-anchor="middle" fill="#ffffff" font-family="Plus Jakarta Sans, sans-serif" font-size="10" font-weight="700">!</text>
+    </svg>
+  `;
+
+  return L.divIcon({
+    html: svg,
+    className: '',
+    iconSize: [24, 24],
+    iconAnchor: [12, 12],
+    tooltipAnchor: [0, -10],
+    popupAnchor: [0, -10],
+  });
+}
+
 function buildMarkerCardDom(
   name: string,
   metaLine: string,
@@ -53,6 +86,7 @@ function buildMarkerCardDom(
   wrapper.style.fontFamily = "'DM Sans', sans-serif";
   wrapper.style.lineHeight = '1.35';
   wrapper.style.minWidth = '150px';
+  wrapper.style.maxWidth = '240px';
 
   const titleEl = document.createElement('div');
   titleEl.style.fontWeight = '600';
@@ -66,17 +100,20 @@ function buildMarkerCardDom(
   metaEl.style.marginTop = '2px';
   metaEl.textContent = metaLine;
 
-  const lotEl = document.createElement('div');
-  lotEl.style.fontSize = '11px';
-  lotEl.style.fontWeight = '600';
-  lotEl.style.color = lotColor;
-  lotEl.style.marginTop = '3px';
-  lotEl.style.fontFamily = "'JetBrains Mono', monospace";
-  lotEl.textContent = lotLine;
-
   wrapper.appendChild(titleEl);
   wrapper.appendChild(metaEl);
-  wrapper.appendChild(lotEl);
+
+  if (lotLine) {
+    const lotEl = document.createElement('div');
+    lotEl.style.fontSize = '11px';
+    lotEl.style.fontWeight = '600';
+    lotEl.style.color = lotColor;
+    lotEl.style.marginTop = '3px';
+    lotEl.style.fontFamily = "'JetBrains Mono', monospace";
+    lotEl.textContent = lotLine;
+    wrapper.appendChild(lotEl);
+  }
+
   return wrapper;
 }
 
@@ -86,11 +123,19 @@ export function SingaporeMap({
   onSelectCarPark,
   postalLookup,
   vehicleType,
+  activeRoute,
+  trafficIncidents = [],
+  showTrafficIncidents = false,
+  onToggleTrafficIncidents,
+  selectedIncidentId = null,
+  onSelectIncident,
 }: SingaporeMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const postalLayerRef = useRef<L.LayerGroup | null>(null);
+  const routeLayerRef = useRef<L.LayerGroup | null>(null);
+  const trafficLayerRef = useRef<L.LayerGroup | null>(null);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -150,6 +195,8 @@ export function SingaporeMap({
 
     markersLayerRef.current = L.layerGroup().addTo(map);
     postalLayerRef.current = L.layerGroup().addTo(map);
+    routeLayerRef.current = L.layerGroup().addTo(map);
+    trafficLayerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
 
     return () => {
@@ -157,9 +204,12 @@ export function SingaporeMap({
       mapRef.current = null;
       markersLayerRef.current = null;
       postalLayerRef.current = null;
+      routeLayerRef.current = null;
+      trafficLayerRef.current = null;
     };
   }, []);
 
+  // Car Park Markers
   useEffect(() => {
     const map = mapRef.current;
     const layer = markersLayerRef.current;
@@ -190,7 +240,9 @@ export function SingaporeMap({
       const postalPart = cp.postalCode !== '000000' ? `S(${cp.postalCode})` : cp.code;
       const distPart = cp.distanceKm !== null ? ` · ${cp.distanceKm.toFixed(2)} km` : '';
       const metaLine = `${cp.category} · ${postalPart}${distPart}`;
-      const lotLine = lotInfo ? `${available} / ${total} lots` : 'No lots';
+      const lotLine = lotInfo
+        ? `${available} / ${total} lots · $${cp.rates.hourlyEstimateSgd.toFixed(2)}/hr`
+        : 'No lots';
 
       marker.bindTooltip(buildMarkerCardDom(cp.name, metaLine, lotLine, pinColor), {
         direction: 'top',
@@ -206,12 +258,61 @@ export function SingaporeMap({
     }
   }, [carParks, selectedCarParkId, vehicleType, onSelectCarPark]);
 
+  // Traffic Incident Markers
+  useEffect(() => {
+    const map = mapRef.current;
+    const trafficLayer = trafficLayerRef.current;
+    if (!map || !trafficLayer) return;
+
+    trafficLayer.clearLayers();
+    if (!showTrafficIncidents) return;
+
+    for (const inc of trafficIncidents) {
+      const isSelected = inc.id === selectedIncidentId;
+      const color =
+        inc.type === 'Accident' || inc.type === 'Road Block'
+          ? '#dc2626'
+          : '#d97706';
+
+      const marker = L.marker([inc.latitude, inc.longitude], {
+        icon: createTrafficWarningIcon(color, isSelected),
+        zIndexOffset: isSelected ? 600 : 250,
+      });
+
+      marker.bindTooltip(
+        buildMarkerCardDom(inc.type, inc.message, '', color),
+        { direction: 'top' }
+      );
+      marker.bindPopup(
+        buildMarkerCardDom(inc.type, inc.message, '', color)
+      );
+
+      if (onSelectIncident) {
+        marker.on('click', () => onSelectIncident(inc.id));
+      }
+
+      marker.addTo(trafficLayer);
+    }
+  }, [trafficIncidents, showTrafficIncidents, selectedIncidentId, onSelectIncident]);
+
+  // Pan to selected traffic incident
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !selectedIncidentId) return;
+    const inc = trafficIncidents.find((i) => i.id === selectedIncidentId);
+    if (!inc) return;
+    map.flyTo([inc.latitude, inc.longitude], 14, { duration: 0.45 });
+  }, [selectedIncidentId, trafficIncidents]);
+
+  // Center on postal search or fit car park search results
   useEffect(() => {
     const map = mapRef.current;
     const postalLayer = postalLayerRef.current;
     if (!map || !postalLayer) return;
 
     postalLayer.clearLayers();
+
+    if (activeRoute || selectedIncidentId) return;
 
     if (postalLookup) {
       const { lat, lng, postalCode, sectorInfo } = postalLookup;
@@ -252,17 +353,51 @@ export function SingaporeMap({
       const bounds = L.latLngBounds(carParks.map((cp) => [cp.lat, cp.lng] as [number, number]));
       map.fitBounds(bounds, { padding: [48, 48], maxZoom: 15, animate: true });
     }
-  }, [postalLookup, carParks]);
+  }, [postalLookup, carParks, activeRoute, selectedIncidentId]);
+
+  // Render driving route polyline & origin marker when directions are active
+  useEffect(() => {
+    const map = mapRef.current;
+    const routeLayer = routeLayerRef.current;
+    if (!map || !routeLayer) return;
+
+    routeLayer.clearLayers();
+
+    if (!activeRoute || activeRoute.coordinates.length < 2) return;
+
+    const polyline = L.polyline(activeRoute.coordinates, {
+      color: '#1d4ed8',
+      weight: 4.5,
+      opacity: 0.9,
+      dashArray: activeRoute.source === 'direct' ? '7 6' : undefined,
+    }).addTo(routeLayer);
+
+    const origin = activeRoute.coordinates[0];
+    const originPin = L.circleMarker(origin, {
+      radius: 7,
+      color: '#ffffff',
+      weight: 2.5,
+      fillColor: '#1d4ed8',
+      fillOpacity: 1,
+    });
+    originPin.bindTooltip(`Start: ${activeRoute.originLabel}`, {
+      direction: 'top',
+      offset: [0, -6],
+    });
+    originPin.addTo(routeLayer);
+
+    map.fitBounds(polyline.getBounds(), { padding: [56, 56], maxZoom: 16, animate: true });
+  }, [activeRoute]);
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !selectedCarParkId) return;
+    if (!map || !selectedCarParkId || activeRoute) return;
     const target = carParks.find((cp) => cp.id === selectedCarParkId);
     if (!target) return;
     if (map.getZoom() >= 13) {
       map.panTo([target.lat, target.lng], { animate: true, duration: 0.35 });
     }
-  }, [selectedCarParkId, carParks]);
+  }, [selectedCarParkId, carParks, activeRoute]);
 
   const handleFitIsland = () => {
     mapRef.current?.fitBounds(SINGAPORE_BOUNDS, { padding: [24, 24], animate: true });
@@ -272,13 +407,30 @@ export function SingaporeMap({
     <div className="relative w-full h-full min-h-[380px] bg-slate-100">
       <div ref={containerRef} className="w-full h-full z-0" />
 
-      <button
-        type="button"
-        onClick={handleFitIsland}
-        className="absolute top-3 left-3 z-[400] px-3 py-1.5 bg-white/95 backdrop-blur-xs border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:text-slate-900 hover:bg-white shadow-xs transition-colors"
-      >
-        Whole Island
-      </button>
+      <div className="absolute top-3 left-3 z-[400] flex items-center gap-2">
+        <button
+          type="button"
+          onClick={handleFitIsland}
+          className="px-3 py-1.5 bg-white/95 backdrop-blur-xs border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:text-slate-900 hover:bg-white shadow-xs transition-colors"
+        >
+          Whole Island
+        </button>
+
+        {onToggleTrafficIncidents && (
+          <button
+            type="button"
+            onClick={onToggleTrafficIncidents}
+            aria-pressed={showTrafficIncidents}
+            className={`px-3 py-1.5 backdrop-blur-xs border rounded-lg text-xs font-medium shadow-xs transition-colors ${
+              showTrafficIncidents
+                ? 'bg-slate-900 border-slate-900 text-white'
+                : 'bg-white/95 border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-white'
+            }`}
+          >
+            Traffic ({trafficIncidents.length})
+          </button>
+        )}
+      </div>
 
       <div className="absolute bottom-3 left-3 z-[400] px-3 py-1.5 bg-white/95 backdrop-blur-xs border border-slate-200 rounded-lg text-xs text-slate-600 flex items-center gap-3">
         <span className="flex items-center gap-1.5">
@@ -293,6 +445,12 @@ export function SingaporeMap({
           <span className="w-2 h-2 rounded-full bg-red-600 inline-block" />
           Full
         </span>
+        {showTrafficIncidents && (
+          <span className="flex items-center gap-1.5 text-amber-700 font-medium">
+            <span className="w-2 h-2 bg-amber-600 rotate-45 inline-block" />
+            Incident
+          </span>
+        )}
       </div>
     </div>
   );

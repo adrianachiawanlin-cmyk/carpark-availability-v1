@@ -4,8 +4,12 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import carparkAvailableHandler from './api/carparkavailable.ts';
+import carparkRatesHandler from './api/carparkrates.ts';
+import directionsHandler from './api/directions.ts';
 import geospatialHandler from './api/geospatial.ts';
 import healthHandler from './api/health.ts';
+import trafficIncidentsHandler from './api/trafficincidents.ts';
+import trainAlertsHandler from './api/trainalerts.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -22,6 +26,22 @@ async function startServer() {
 
   app.get('/api/carparkavailable', async (req, res) => {
     await carparkAvailableHandler(req, res);
+  });
+
+  app.get('/api/carparkrates', async (req, res) => {
+    await carparkRatesHandler(req, res);
+  });
+
+  app.get('/api/directions', async (req, res) => {
+    await directionsHandler(req, res);
+  });
+
+  app.get('/api/trafficincidents', async (req, res) => {
+    await trafficIncidentsHandler(req, res);
+  });
+
+  app.get('/api/trainalerts', async (req, res) => {
+    await trainAlertsHandler(req, res);
   });
 
   app.get('/api/geospatial', async (req, res) => {

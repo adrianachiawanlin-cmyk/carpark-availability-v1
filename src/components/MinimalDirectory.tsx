@@ -232,6 +232,10 @@ export function MinimalDirectory({
                             <span className="font-mono tabular-nums">S({cp.postalCode})</span>
                           </>
                         )}
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums text-slate-700">
+                          ${cp.rates.hourlyEstimateSgd.toFixed(2)}/hr
+                        </span>
                         {cp.distanceKm !== null && (
                           <>
                             <span aria-hidden="true">·</span>
