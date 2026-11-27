@@ -1,4 +1,9 @@
 import { MOCK_CAR_PARKS } from '../data/mockCarParks';
+import {
+  FALLBACK_SINGAPORE_GEOJSON,
+  type GeoJsonFeatureCollection,
+  type LtaGeospatialLayerId,
+} from '../data/singaporeGeoJsonFallback';
 import { calculateHaversineKm, resolvePostalCode } from '../data/singaporePostalSectors';
 import {
   AvailabilityStatus,
@@ -15,14 +20,73 @@ export interface CarParkFetchResult {
   error?: string;
 }
 
+export interface ApiHealthStatus {
+  status: string;
+  service: string;
+  ltaConfigured: boolean;
+  endpoint: string;
+  refreshIntervalSeconds: number;
+  timestamp: string;
+}
+
+export interface GeospatialLayerResponse {
+  source: 'lta-geospatial' | 'preview' | 'fallback';
+  configured: boolean;
+  layerId: LtaGeospatialLayerId;
+  endpoint: string;
+  lastUpdated: string;
+  geojson: GeoJsonFeatureCollection;
+  error?: string;
+}
+
 /**
- * Fetches Singapore car park availability from the backend `/api/carparks` proxy.
- * When `LTA_DATAMALL_API_KEY` is configured on the server, live LTA DataMall v2
- * records are returned; otherwise it returns the local Singapore dataset cleanly.
+ * Fetches Singapore GeoJSON vector geometry from `/api/geospatial`
+ * (backed by LTA DataMall `GeospatialWholeIsland`).
+ */
+export async function fetchGeospatialLayer(
+  layerId: LtaGeospatialLayerId
+): Promise<GeospatialLayerResponse> {
+  try {
+    const res = await fetch(`/api/geospatial?id=${encodeURIComponent(layerId)}`);
+    if (!res.ok) {
+      const payload = (await res.json().catch(() => null)) as GeospatialLayerResponse | null;
+      if (payload?.geojson) return payload;
+      throw new Error(`HTTP ${res.status}`);
+    }
+    return (await res.json()) as GeospatialLayerResponse;
+  } catch {
+    return {
+      source: 'preview',
+      configured: false,
+      layerId,
+      endpoint: 'https://datamall2.mytransport.sg/ltaodataservice/GeospatialWholeIsland',
+      lastUpdated: new Date().toISOString(),
+      geojson: FALLBACK_SINGAPORE_GEOJSON,
+    };
+  }
+}
+
+/**
+ * Checks `/api/health` for server & LTA AccountKey configuration status.
+ */
+export async function fetchHealthStatus(): Promise<ApiHealthStatus | null> {
+  try {
+    const res = await fetch('/api/health');
+    if (!res.ok) return null;
+    return (await res.json()) as ApiHealthStatus;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetches Singapore car park availability from `/api/carparkavailable`.
+ * When `LTA_ACCOUNT_KEY` is configured on the server, live LTA DataMall
+ * records (20s refresh) are returned; otherwise it falls back to preview data.
  */
 export async function fetchCarParkFeed(): Promise<CarParkFetchResult> {
   try {
-    const res = await fetch('/api/carparks');
+    const res = await fetch('/api/carparkavailable');
     if (!res.ok) {
       const payload = (await res.json().catch(() => null)) as CarParkFetchResult | null;
       if (payload?.carParks) {

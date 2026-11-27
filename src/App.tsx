@@ -79,6 +79,10 @@ export default function App() {
 
   useEffect(() => {
     loadFeed(false);
+    const interval = setInterval(() => {
+      loadFeed(false);
+    }, 20_000);
+    return () => clearInterval(interval);
   }, [loadFeed]);
 
   useEffect(() => {

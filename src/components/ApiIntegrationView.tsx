@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react';
+import { ApiHealthStatus, fetchHealthStatus } from '../services/carParkService';
+
 interface ApiIntegrationViewProps {
   feedSource: 'lta-datamall' | 'preview' | 'fallback';
   isConfigured: boolean;
@@ -11,6 +14,18 @@ export function ApiIntegrationView({
   lastSyncedAt,
   errorMessage,
 }: ApiIntegrationViewProps) {
+  const [health, setHealth] = useState<ApiHealthStatus | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchHealthStatus().then((data) => {
+      if (active) setHealth(data);
+    });
+    return () => {
+      active = false;
+    };
+  }, [lastSyncedAt]);
+
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 py-10 space-y-6">
       <div className="space-y-1.5">
@@ -18,16 +33,23 @@ export function ApiIntegrationView({
           LTA DataMall Connection
         </h1>
         <p className="text-sm text-slate-600">
-          The backend proxy at <span className="font-mono text-slate-800">/api/carparks</span> automatically switches from preview data to live LTA DataMall v2 lot counts once your API key is set on the server.
+          Serverless endpoints <span className="font-mono text-slate-800">/api/health</span> and{' '}
+          <span className="font-mono text-slate-800">/api/carparkavailable</span> pull LTA DataMall car park availability every 20 seconds once your key is set.
         </p>
       </div>
 
       <div className="border border-slate-200 rounded-xl divide-y divide-slate-200 bg-white">
         <div className="px-5 py-3.5 flex items-center justify-between text-sm">
+          <span className="text-slate-500">Health Check (/api/health)</span>
+          <span className="font-mono text-xs text-slate-900">
+            {health ? `${health.status.toUpperCase()} · ${health.refreshIntervalSeconds}s cache` : 'Checking...'}
+          </span>
+        </div>
+        <div className="px-5 py-3.5 flex items-center justify-between text-sm">
           <span className="text-slate-500">Active Source</span>
           <span className="font-medium text-slate-900">
             {feedSource === 'lta-datamall'
-              ? 'LTA DataMall v2 (Live)'
+              ? 'LTA DataMall (Live)'
               : feedSource === 'fallback'
                 ? 'Fallback Preview (Upstream Error)'
                 : 'Preview Dataset'}
@@ -36,12 +58,12 @@ export function ApiIntegrationView({
         <div className="px-5 py-3.5 flex items-center justify-between text-sm">
           <span className="text-slate-500">Server Secret</span>
           <span className="font-mono text-xs text-slate-800">
-            {isConfigured ? 'LTA_DATAMALL_API_KEY configured' : 'LTA_DATAMALL_API_KEY not set'}
+            {isConfigured ? 'LTA_ACCOUNT_KEY configured' : 'LTA_ACCOUNT_KEY not set'}
           </span>
         </div>
         <div className="px-5 py-3.5 flex items-center justify-between text-sm">
-          <span className="text-slate-500">Endpoint</span>
-          <span className="font-mono text-xs text-slate-700 truncate max-w-[320px]">
+          <span className="text-slate-500">LTA Endpoint</span>
+          <span className="font-mono text-xs text-slate-700 truncate max-w-[340px]">
             datamall2.mytransport.sg/ltaodataservice/CarParkAvailabilityv2
           </span>
         </div>
@@ -61,16 +83,13 @@ export function ApiIntegrationView({
 
       <div className="border border-slate-200 rounded-xl p-5 bg-slate-50 space-y-2 text-xs text-slate-600">
         <div className="font-semibold text-slate-900 text-sm">
-          How to enable live data later
+          Manual Key Setup
         </div>
         <p>
-          1. Add <span className="font-mono text-slate-900">LTA_DATAMALL_API_KEY</span> in AI Studio Settings &rarr; Secrets (or <span className="font-mono text-slate-900">.env</span>).
+          1. Set <span className="font-mono text-slate-900">LTA_ACCOUNT_KEY</span> in AI Studio Settings &rarr; Secrets (or <span className="font-mono text-slate-900">.env</span>).
         </p>
         <p>
-          2. The Express proxy in <span className="font-mono text-slate-900">server.ts</span> passes it via the <span className="font-mono text-slate-900">AccountKey</span> header without exposing your key in the browser.
-        </p>
-        <p>
-          3. Click <span className="font-medium text-slate-900">Refresh</span> in the top bar to pull live HDB, URA, and LTA mall availability.
+          2. <span className="font-mono text-slate-900">/api/carparkavailable.ts</span> sends <span className="font-mono text-slate-900">AccountKey: &lt;LTA_ACCOUNT_KEY&gt;</span> server-side and refreshes every 20 seconds.
         </p>
       </div>
     </div>

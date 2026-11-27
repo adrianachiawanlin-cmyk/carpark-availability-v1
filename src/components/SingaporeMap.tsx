@@ -92,7 +92,6 @@ export function SingaporeMap({
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const postalLayerRef = useRef<L.LayerGroup | null>(null);
 
-  // Initialize Leaflet (Folium engine) map once with Folium-style base layer switcher
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
@@ -132,7 +131,6 @@ export function SingaporeMap({
       }
     );
 
-    // Folium-style default tiles + LayerControl
     openStreetMap.addTo(map);
 
     L.control.zoom({ position: 'topright' }).addTo(map);
@@ -162,7 +160,6 @@ export function SingaporeMap({
     };
   }, []);
 
-  // Update Folium teardrop markers
   useEffect(() => {
     const map = mapRef.current;
     const layer = markersLayerRef.current;
@@ -209,7 +206,6 @@ export function SingaporeMap({
     }
   }, [carParks, selectedCarParkId, vehicleType, onSelectCarPark]);
 
-  // Center on postal search (with 3 km radius circle) or fit keyword search results
   useEffect(() => {
     const map = mapRef.current;
     const postalLayer = postalLayerRef.current;
@@ -258,7 +254,6 @@ export function SingaporeMap({
     }
   }, [postalLookup, carParks]);
 
-  // Pan gently when user clicks a car park from the list while zoomed in
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !selectedCarParkId) return;
