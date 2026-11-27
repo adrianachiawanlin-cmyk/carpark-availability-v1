@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Bookmark, Check, Copy, ExternalLink, LocateFixed, Navigation, X } from 'lucide-react';
+import { DiscussionEmbed } from 'disqus-react';
+import { Bookmark, Check, Copy, ExternalLink, LocateFixed, MessageSquare, Navigation, X } from 'lucide-react';
 import { resolvePostalCode } from '../data/singaporePostalSectors';
 import {
   fetchCarParkRates,
@@ -49,6 +50,7 @@ export function CarParkDetailSheet({
   const [originPostalInput, setOriginPostalInput] = useState('');
   const [originError, setOriginError] = useState('');
   const [loadingRoute, setLoadingRoute] = useState(false);
+  const [showComments, setShowComments] = useState(false);
 
   // Fetch live Data.gov.sg rates (d_9f6056bdb6b1dfba57f063593e4f34ae) when car park is selected
   useEffect(() => {
@@ -60,6 +62,7 @@ export function CarParkDetailSheet({
     setLoadingRate(true);
     setShowOriginPrompt(false);
     setOriginError('');
+    setShowComments(false);
 
     fetchCarParkRates(carPark.name).then((rate) => {
       if (!active) return;
@@ -209,7 +212,9 @@ export function CarParkDetailSheet({
     <div
       role="dialog"
       aria-label={carPark.name}
-      className="absolute bottom-3 right-3 left-3 sm:left-auto sm:w-[360px] max-h-[82%] overflow-y-auto z-[450] bg-white/95 backdrop-blur-sm border border-slate-200 rounded-xl p-4 shadow-sm space-y-3"
+      className={`absolute bottom-3 right-3 left-3 sm:left-auto ${
+        showComments ? 'sm:w-[440px]' : 'sm:w-[360px]'
+      } max-h-[82%] overflow-y-auto z-[450] bg-white/95 backdrop-blur-sm border border-slate-200 rounded-xl p-4 shadow-sm space-y-3 transition-[width]`}
     >
       {/* Header */}
       <div className="flex items-start justify-between gap-2">
@@ -496,6 +501,39 @@ export function CarParkDetailSheet({
                 ))}
               </ol>
             )}
+          </div>
+        )}
+      </div>
+
+      {/* Disqus Carpark Discussion */}
+      <div className="pt-2.5 border-t border-slate-100 space-y-2.5">
+        <button
+          type="button"
+          onClick={() => setShowComments((prev) => !prev)}
+          aria-expanded={showComments}
+          className="w-full flex items-center justify-between text-xs font-medium text-slate-700 hover:text-slate-900 py-0.5 transition-colors"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <MessageSquare className="w-3.5 h-3.5 text-slate-400" />
+            <span>Carpark Discussion</span>
+          </span>
+          <span className="text-[11px] text-slate-400">
+            {showComments ? 'Hide' : 'Open'}
+          </span>
+        </button>
+
+        {showComments && (
+          <div className="pt-1">
+            <DiscussionEmbed
+              key={carPark.id}
+              shortname="carpark-lots"
+              config={{
+                url: `${window.location.origin}/?carpark=${encodeURIComponent(carPark.id)}`,
+                identifier: carPark.id,
+                title: carPark.name,
+                language: 'en',
+              }}
+            />
           </div>
         )}
       </div>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiIntegrationView } from './components/ApiIntegrationView';
 import { CarParkDetailSheet } from './components/CarParkDetailSheet';
+import { DiscussionView } from './components/DiscussionView';
 import { MinimalDirectory } from './components/MinimalDirectory';
 import { SingaporeMap } from './components/SingaporeMap';
 import { TopBar } from './components/TopBar';
@@ -359,6 +360,11 @@ export default function App() {
           incidents={trafficIncidents}
           trainAlert={trainAlert}
           lastSyncedAt={lastSyncedAt}
+        />
+      ) : activeView === 'discussion' ? (
+        <DiscussionView
+          selectedCarParkId={selectedCarPark?.id ?? null}
+          selectedCarParkName={selectedCarPark?.name ?? null}
         />
       ) : (
         <main className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
