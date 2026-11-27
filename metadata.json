@@ -1,0 +1,6 @@
+{
+  "name": "ParkSG — Singapore Live Car Park Lot Finder",
+  "description": "Search live car park lot availability across Singapore shopping malls, HDB estates, URA public car parks, and commercial developments by 6-digit postal code.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
