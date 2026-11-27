@@ -21,6 +21,65 @@ const SINGAPORE_MAX_BOUNDS: L.LatLngBoundsExpression = [
   [1.54, 104.14],
 ];
 
+function createFoliumPinIcon(color: string, isSelected: boolean): L.DivIcon {
+  const scale = isSelected ? 1.18 : 1;
+  const stroke = isSelected ? '#0f172a' : '#ffffff';
+  const strokeWidth = isSelected ? 2.4 : 1.8;
+
+  const svg = `
+    <svg width="28" height="36" viewBox="0 0 28 36" xmlns="http://www.w3.org/2000/svg" style="transform: scale(${scale}); transform-origin: 14px 34px; filter: drop-shadow(0 2px 3px rgba(15,23,42,0.28));">
+      <path d="M14 2C7.373 2 2 7.373 2 14c0 8.5 12 20 12 20s12-11.5 12-20c0-6.627-5.373-12-12-12z" fill="${color}" stroke="${stroke}" stroke-width="${strokeWidth}" />
+      <text x="14" y="17.5" text-anchor="middle" fill="#ffffff" font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="700">P</text>
+    </svg>
+  `;
+
+  return L.divIcon({
+    html: svg,
+    className: '',
+    iconSize: [28, 36],
+    iconAnchor: [14, 34],
+    tooltipAnchor: [0, -30],
+    popupAnchor: [0, -30],
+  });
+}
+
+function buildMarkerCardDom(
+  name: string,
+  metaLine: string,
+  lotLine: string,
+  lotColor: string
+): HTMLElement {
+  const wrapper = document.createElement('div');
+  wrapper.style.fontFamily = "'DM Sans', sans-serif";
+  wrapper.style.lineHeight = '1.35';
+  wrapper.style.minWidth = '150px';
+
+  const titleEl = document.createElement('div');
+  titleEl.style.fontWeight = '600';
+  titleEl.style.color = '#0f172a';
+  titleEl.style.fontSize = '12px';
+  titleEl.textContent = name;
+
+  const metaEl = document.createElement('div');
+  metaEl.style.fontSize = '11px';
+  metaEl.style.color = '#64748b';
+  metaEl.style.marginTop = '2px';
+  metaEl.textContent = metaLine;
+
+  const lotEl = document.createElement('div');
+  lotEl.style.fontSize = '11px';
+  lotEl.style.fontWeight = '600';
+  lotEl.style.color = lotColor;
+  lotEl.style.marginTop = '3px';
+  lotEl.style.fontFamily = "'JetBrains Mono', monospace";
+  lotEl.textContent = lotLine;
+
+  wrapper.appendChild(titleEl);
+  wrapper.appendChild(metaEl);
+  wrapper.appendChild(lotEl);
+  return wrapper;
+}
+
 export function SingaporeMap({
   carParks,
   selectedCarParkId,
@@ -33,7 +92,7 @@ export function SingaporeMap({
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const postalLayerRef = useRef<L.LayerGroup | null>(null);
 
-  // Initialize Leaflet map once
+  // Initialize Leaflet (Folium engine) map once with Folium-style base layer switcher
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
@@ -47,9 +106,15 @@ export function SingaporeMap({
       zoomControl: false,
     });
 
-    L.control.zoom({ position: 'topright' }).addTo(map);
+    const openStreetMap = L.tileLayer(
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      {
+        attribution: '&copy; OpenStreetMap contributors',
+        maxZoom: 19,
+      }
+    );
 
-    const cartoTiles = L.tileLayer(
+    const cartoPositron = L.tileLayer(
       'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
       {
         attribution: '&copy; OpenStreetMap &copy; CARTO',
@@ -58,7 +123,31 @@ export function SingaporeMap({
       }
     );
 
-    cartoTiles.addTo(map);
+    const cartoVoyager = L.tileLayer(
+      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+      {
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
+        subdomains: 'abcd',
+        maxZoom: 19,
+      }
+    );
+
+    // Folium-style default tiles + LayerControl
+    openStreetMap.addTo(map);
+
+    L.control.zoom({ position: 'topright' }).addTo(map);
+    L.control
+      .layers(
+        {
+          OpenStreetMap: openStreetMap,
+          'CartoDB Positron': cartoPositron,
+          'CartoDB Voyager': cartoVoyager,
+        },
+        undefined,
+        { position: 'topright', collapsed: true }
+      )
+      .addTo(map);
+
     map.fitBounds(SINGAPORE_BOUNDS, { padding: [24, 24] });
 
     markersLayerRef.current = L.layerGroup().addTo(map);
@@ -73,7 +162,7 @@ export function SingaporeMap({
     };
   }, []);
 
-  // Update car park markers whenever data, filter, or selection changes
+  // Update Folium teardrop markers
   useEffect(() => {
     const map = mapRef.current;
     const layer = markersLayerRef.current;
@@ -88,46 +177,29 @@ export function SingaporeMap({
       const status = lotInfo ? getAvailabilityStatus(available, total) : 'full';
       const isSelected = cp.id === selectedCarParkId;
 
-      const fillColor = !lotInfo
-        ? '#94a3b8'
+      const pinColor = !lotInfo
+        ? '#64748b'
         : status === 'available'
-          ? '#059669'
+          ? '#16a34a'
           : status === 'limited'
             ? '#d97706'
             : '#dc2626';
 
-      const marker = L.circleMarker([cp.lat, cp.lng], {
-        radius: isSelected ? 9 : 6,
-        color: isSelected ? '#0f172a' : '#ffffff',
-        weight: isSelected ? 2.5 : 1.75,
-        fillColor,
-        fillOpacity: 0.95,
+      const marker = L.marker([cp.lat, cp.lng], {
+        icon: createFoliumPinIcon(pinColor, isSelected),
+        zIndexOffset: isSelected ? 500 : 0,
       });
 
-      const lotText = lotInfo ? `${available} / ${total} lots` : 'No lots';
-      const distText = cp.distanceKm !== null ? ` · ${cp.distanceKm.toFixed(2)} km` : '';
-      const postalText = cp.postalCode !== '000000' ? `S(${cp.postalCode}) · ` : '';
+      const postalPart = cp.postalCode !== '000000' ? `S(${cp.postalCode})` : cp.code;
+      const distPart = cp.distanceKm !== null ? ` · ${cp.distanceKm.toFixed(2)} km` : '';
+      const metaLine = `${cp.category} · ${postalPart}${distPart}`;
+      const lotLine = lotInfo ? `${available} / ${total} lots` : 'No lots';
 
-      const tooltipEl = document.createElement('div');
-      tooltipEl.style.fontFamily = "'DM Sans', sans-serif";
-      tooltipEl.style.lineHeight = '1.35';
+      marker.bindTooltip(buildMarkerCardDom(cp.name, metaLine, lotLine, pinColor), {
+        direction: 'top',
+      });
 
-      const titleEl = document.createElement('div');
-      titleEl.style.fontWeight = '600';
-      titleEl.style.color = '#0f172a';
-      titleEl.style.fontSize = '12px';
-      titleEl.textContent = cp.name;
-
-      const metaEl = document.createElement('div');
-      metaEl.style.fontSize = '11px';
-      metaEl.style.color = '#475569';
-      metaEl.style.marginTop = '2px';
-      metaEl.textContent = `${postalText}${lotText}${distText}`;
-
-      tooltipEl.appendChild(titleEl);
-      tooltipEl.appendChild(metaEl);
-
-      marker.bindTooltip(tooltipEl, { direction: 'top', offset: [0, -6] });
+      marker.bindPopup(buildMarkerCardDom(cp.name, metaLine, lotLine, pinColor));
 
       marker.on('click', () => {
         onSelectCarPark(cp.id);
@@ -150,11 +222,11 @@ export function SingaporeMap({
 
       L.circle([lat, lng], {
         radius: 3000,
-        color: '#1d4ed8',
-        weight: 1.25,
-        dashArray: '5 5',
-        fillColor: '#2563eb',
-        fillOpacity: 0.06,
+        color: '#2563eb',
+        weight: 1.5,
+        dashArray: '6 5',
+        fillColor: '#3b82f6',
+        fillOpacity: 0.08,
         interactive: false,
       }).addTo(postalLayer);
 
@@ -205,7 +277,6 @@ export function SingaporeMap({
     <div className="relative w-full h-full min-h-[380px] bg-slate-100">
       <div ref={containerRef} className="w-full h-full z-0" />
 
-      {/* Minimalist Whole Island Reset */}
       <button
         type="button"
         onClick={handleFitIsland}
@@ -214,7 +285,6 @@ export function SingaporeMap({
         Whole Island
       </button>
 
-      {/* Quiet Legend */}
       <div className="absolute bottom-3 left-3 z-[400] px-3 py-1.5 bg-white/95 backdrop-blur-xs border border-slate-200 rounded-lg text-xs text-slate-600 flex items-center gap-3">
         <span className="flex items-center gap-1.5">
           <span className="w-2 h-2 rounded-full bg-emerald-600 inline-block" />
