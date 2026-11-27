@@ -1,4 +1,5 @@
-import { Search, X } from 'lucide-react';
+import { Clock, LocateFixed, Search, X } from 'lucide-react';
+import { SINGAPORE_POSTAL_SECTORS } from '../data/singaporePostalSectors';
 import {
   getAvailabilityLabel,
   getAvailabilityStatus,
@@ -8,13 +9,22 @@ import {
   CarParkCategory,
   CarParkWithDistance,
   PostalLookupResult,
+  UserLocation,
   VehicleLotType,
 } from '../types/carpark';
 
 interface MinimalDirectoryProps {
   searchQuery: string;
   onSearchChange: (val: string) => void;
+  onCommitSearch: (val: string) => void;
+  recentSearches: string[];
+  onClearRecentSearches: () => void;
   postalLookup: PostalLookupResult | null;
+  userLocation: UserLocation | null;
+  onUseCurrentLocation: () => void;
+  onClearUserLocation: () => void;
+  isLocating: boolean;
+  locationError: string | null;
   categoryFilter: 'All' | CarParkCategory;
   onCategoryChange: (cat: 'All' | CarParkCategory) => void;
   vehicleType: VehicleLotType;
@@ -36,17 +46,18 @@ const CATEGORIES: { id: 'All' | CarParkCategory; label: string }[] = [
   { id: 'Development', label: 'Dev' },
 ];
 
-const EXAMPLE_QUERIES = [
-  { query: '238801', label: '238801 Orchard' },
-  { query: '018956', label: '018956 Marina Bay' },
-  { query: '529510', label: '529510 Tampines' },
-  { query: 'TP25', label: 'TP25 Toa Payoh' },
-];
-
 export function MinimalDirectory({
   searchQuery,
   onSearchChange,
+  onCommitSearch,
+  recentSearches,
+  onClearRecentSearches,
   postalLookup,
+  userLocation,
+  onUseCurrentLocation,
+  onClearUserLocation,
+  isLocating,
+  locationError,
   categoryFilter,
   onCategoryChange,
   vehicleType,
@@ -72,20 +83,41 @@ export function MinimalDirectory({
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && searchQuery.trim().length >= 2) {
+                onCommitSearch(searchQuery);
+              }
+            }}
             placeholder="Postal code (e.g. 238801), mall, HDB, or URA"
             aria-label="Search by Singapore postal code, car park name, or code"
-            className="w-full h-10 pl-9 pr-8 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-slate-900 focus:outline-none transition-colors"
+            className="w-full h-10 pl-9 pr-16 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-slate-900 focus:outline-none transition-colors"
           />
-          {searchQuery && (
+          <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => onSearchChange('')}
+                aria-label="Clear search"
+                className="p-1 text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => onSearchChange('')}
-              aria-label="Clear search"
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+              onClick={onUseCurrentLocation}
+              disabled={isLocating}
+              aria-label="Use current location"
+              title="Use current location"
+              className={`p-1.5 rounded-md transition-colors ${
+                userLocation && !hasActiveSearch
+                  ? 'text-blue-700 bg-blue-50'
+                  : 'text-slate-400 hover:text-slate-800 hover:bg-slate-100'
+              } disabled:opacity-50`}
             >
-              <X className="w-4 h-4" />
+              <LocateFixed className="w-4 h-4" />
             </button>
-          )}
+          </div>
         </div>
 
         {/* Single-line category tabs + vehicle selector */}
@@ -128,8 +160,8 @@ export function MinimalDirectory({
           </select>
         </div>
 
-        {/* Quiet postal sector feedback */}
-        {postalLookup && (
+        {/* Quiet postal sector or current location feedback */}
+        {postalLookup ? (
           <div className="text-xs text-slate-500 flex items-center gap-1.5 pt-0.5">
             <span className="font-mono font-medium text-slate-900 tabular-nums">
               S({postalLookup.postalCode})
@@ -139,6 +171,25 @@ export function MinimalDirectory({
             <span aria-hidden="true">·</span>
             <span>{carParks.length} nearby</span>
           </div>
+        ) : userLocation && !hasActiveSearch ? (
+          <div className="text-xs text-slate-500 flex items-center justify-between gap-2 pt-0.5">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="font-medium text-blue-700">Current Location</span>
+              <span aria-hidden="true">·</span>
+              <span>{carParks.length} nearby</span>
+            </div>
+            <button
+              type="button"
+              onClick={onClearUserLocation}
+              className="text-slate-400 hover:text-slate-700 shrink-0"
+            >
+              Clear
+            </button>
+          </div>
+        ) : null}
+
+        {locationError && (
+          <p className="text-xs text-red-700 leading-snug">{locationError}</p>
         )}
       </div>
 
@@ -150,28 +201,76 @@ export function MinimalDirectory({
               <div key={idx} className="h-12 bg-slate-100 rounded-lg animate-pulse" />
             ))}
           </div>
-        ) : !isSavedView && !hasActiveSearch ? (
-          <div className="p-8 space-y-4">
-            <div className="space-y-1.5">
-              <p className="text-sm font-medium text-slate-900">
-                Search Singapore car parks
+        ) : !isSavedView && !hasActiveSearch && !userLocation ? (
+          <div className="p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Last search
               </p>
-              <p className="text-xs text-slate-500 leading-relaxed">
-                Enter a 6-digit postal code to find nearby lots within 3 km, or search by mall, HDB block, or URA car park name.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {EXAMPLE_QUERIES.map((ex) => (
+              {recentSearches.length > 0 && (
                 <button
-                  key={ex.query}
                   type="button"
-                  onClick={() => onSearchChange(ex.query)}
-                  className="px-2.5 py-1 text-xs text-slate-600 bg-slate-50 hover:bg-slate-100 hover:text-slate-900 border border-slate-200 rounded-md transition-colors"
+                  onClick={onClearRecentSearches}
+                  className="text-xs text-slate-400 hover:text-slate-700 transition-colors"
                 >
-                  {ex.label}
+                  Clear
                 </button>
-              ))}
+              )}
             </div>
+
+            {recentSearches.length > 0 ? (
+              <ul className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
+                {recentSearches.map((query) => {
+                  const isPostal = /^\d{6}$/.test(query);
+                  const sectorInfo = isPostal
+                    ? SINGAPORE_POSTAL_SECTORS[query.slice(0, 2)]
+                    : null;
+
+                  return (
+                    <li key={query}>
+                      <button
+                        type="button"
+                        onClick={() => onSearchChange(query)}
+                        className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left bg-white hover:bg-slate-50 transition-colors"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span
+                            className={`text-sm text-slate-900 truncate ${
+                              isPostal ? 'font-mono tabular-nums font-medium' : 'font-medium'
+                            }`}
+                          >
+                            {isPostal ? `S(${query})` : query}
+                          </span>
+                          {sectorInfo && (
+                            <>
+                              <span aria-hidden="true" className="text-slate-300">
+                                ·
+                              </span>
+                              <span className="text-xs text-slate-500 truncate">
+                                {sectorInfo.areaName}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="text-xs text-slate-400">No recent searches yet.</p>
+            )}
+
+            <button
+              type="button"
+              onClick={onUseCurrentLocation}
+              disabled={isLocating}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md transition-colors disabled:opacity-50"
+            >
+              <LocateFixed className="w-3.5 h-3.5" />
+              <span>{isLocating ? 'Locating...' : 'Use current location'}</span>
+            </button>
           </div>
         ) : carParks.length === 0 ? (
           <div className="p-8 text-center space-y-2.5">

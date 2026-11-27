@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bookmark, Check, Copy, ExternalLink, Navigation, X } from 'lucide-react';
+import { Bookmark, Check, Copy, ExternalLink, LocateFixed, Navigation, X } from 'lucide-react';
 import { resolvePostalCode } from '../data/singaporePostalSectors';
 import {
   fetchCarParkRates,
@@ -12,6 +12,7 @@ import {
   DataGovRateInfo,
   DirectionsRoute,
   PostalLookupResult,
+  UserLocation,
   VehicleLotType,
 } from '../types/carpark';
 
@@ -19,6 +20,8 @@ interface CarParkDetailSheetProps {
   carPark: CarParkWithDistance | null;
   allCarParks: CarPark[];
   postalLookup: PostalLookupResult | null;
+  userLocation: UserLocation | null;
+  onSaveUserLocation: (loc: UserLocation) => void;
   isSaved: boolean;
   onToggleSave: (id: string) => void;
   onClose: () => void;
@@ -30,6 +33,8 @@ export function CarParkDetailSheet({
   carPark,
   allCarParks,
   postalLookup,
+  userLocation,
+  onSaveUserLocation,
   isSaved,
   onToggleSave,
   onClose,
@@ -104,11 +109,11 @@ export function CarParkDetailSheet({
   };
 
   const handleGetDirectionsClick = () => {
-    if (postalLookup) {
+    if (userLocation && !postalLookup) {
       void computeRouteFrom(
-        postalLookup.lat,
-        postalLookup.lng,
-        `S(${postalLookup.postalCode})`
+        userLocation.lat,
+        userLocation.lng,
+        userLocation.label
       );
       return;
     }
@@ -116,25 +121,55 @@ export function CarParkDetailSheet({
   };
 
   const handleUseCurrentLocation = () => {
-    if (!('geolocation' in navigator)) {
-      setOriginError('Location not supported; enter a 6-digit Singapore postal code.');
+    if (userLocation) {
+      void computeRouteFrom(
+        userLocation.lat,
+        userLocation.lng,
+        userLocation.label
+      );
       return;
     }
+
+    if (!('geolocation' in navigator)) {
+      setOriginError('Geolocation is not supported in this browser. Enter a 6-digit Singapore postal code below.');
+      setShowOriginPrompt(true);
+      return;
+    }
+
     setLoadingRoute(true);
     setOriginError('');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        void computeRouteFrom(
-          pos.coords.latitude,
-          pos.coords.longitude,
-          'Current Location'
-        );
+        const { latitude, longitude } = pos.coords;
+        const inSingapore =
+          latitude >= 1.1 &&
+          latitude <= 1.55 &&
+          longitude >= 103.5 &&
+          longitude <= 104.2;
+
+        if (!inSingapore) {
+          setLoadingRoute(false);
+          setShowOriginPrompt(true);
+          setOriginError(
+            `Detected location (${latitude.toFixed(2)}, ${longitude.toFixed(2)}) is outside Singapore. Enter a 6-digit Singapore postal code below.`
+          );
+          return;
+        }
+
+        const loc: UserLocation = {
+          lat: latitude,
+          lng: longitude,
+          label: 'Current Location',
+        };
+        onSaveUserLocation(loc);
+        void computeRouteFrom(latitude, longitude, 'Current Location');
       },
       () => {
         setLoadingRoute(false);
-        setOriginError('Location permission denied. Enter a 6-digit postal code instead.');
+        setShowOriginPrompt(true);
+        setOriginError('Location permission denied or unavailable. Enter a 6-digit Singapore postal code below.');
       },
-      { timeout: 6000 }
+      { enableHighAccuracy: true, timeout: 7000 }
     );
   };
 
@@ -157,7 +192,16 @@ export function CarParkDetailSheet({
   const routeForThisCarPark =
     activeRoute && activeRoute.destinationId === carPark.id ? activeRoute : null;
 
-  const googleMapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
+  const googleOriginParam =
+    routeForThisCarPark && routeForThisCarPark.coordinates.length > 0
+      ? `&origin=${encodeURIComponent(
+          `${routeForThisCarPark.coordinates[0][0]},${routeForThisCarPark.coordinates[0][1]}`
+        )}`
+      : userLocation
+        ? `&origin=${encodeURIComponent(`${userLocation.lat},${userLocation.lng}`)}`
+        : '';
+
+  const googleMapsUrl = `https://www.google.com/maps/dir/?api=1${googleOriginParam}&destination=${encodeURIComponent(
     `${carPark.lat},${carPark.lng}`
   )}`;
 
@@ -332,37 +376,58 @@ export function CarParkDetailSheet({
 
       {/* Directions to Carpark */}
       <div className="pt-2.5 border-t border-slate-100 space-y-2.5">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleUseCurrentLocation}
+            disabled={loadingRoute}
+            className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
+          >
+            <LocateFixed className="w-3.5 h-3.5" />
+            <span>{loadingRoute ? 'Routing...' : 'From My Location'}</span>
+          </button>
+
           <button
             type="button"
             onClick={handleGetDirectionsClick}
             disabled={loadingRoute}
-            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-60 rounded-lg transition-colors"
+            className="inline-flex items-center justify-center gap-1 px-2.5 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
+            title="Choose starting postal code"
           >
             <Navigation className="w-3.5 h-3.5" />
-            <span>
-              {loadingRoute
-                ? 'Routing...'
-                : routeForThisCarPark
-                  ? 'Update Route'
-                  : 'Directions'}
-            </span>
+            <span>Start Point</span>
           </button>
 
           <a
             href={googleMapsUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap"
           >
-            <span>Google Maps</span>
+            <span>Maps</span>
             <ExternalLink className="w-3 h-3" />
           </a>
         </div>
 
-        {/* Origin picker when no postal search is active */}
+        {/* Origin picker (Current Location, Searched Postal, or Custom Postal) */}
         {showOriginPrompt && (
           <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+            {postalLookup && (
+              <button
+                type="button"
+                onClick={() =>
+                  void computeRouteFrom(
+                    postalLookup.lat,
+                    postalLookup.lng,
+                    `S(${postalLookup.postalCode})`
+                  )
+                }
+                className="w-full text-left px-2.5 py-1.5 text-xs font-medium text-slate-800 bg-white hover:bg-slate-100 border border-slate-200 rounded-md transition-colors"
+              >
+                Use searched postal S({postalLookup.postalCode}) · {postalLookup.sectorInfo.areaName}
+              </button>
+            )}
+
             <form onSubmit={handleOriginPostalSubmit} className="flex items-center gap-1.5">
               <input
                 type="text"
@@ -379,15 +444,9 @@ export function CarParkDetailSheet({
                 Go
               </button>
             </form>
-            <button
-              type="button"
-              onClick={handleUseCurrentLocation}
-              className="text-[11px] font-medium text-blue-700 hover:underline"
-            >
-              Use current GPS location
-            </button>
+
             {originError && (
-              <p className="text-[11px] text-red-700">{originError}</p>
+              <p className="text-[11px] text-red-700 leading-snug">{originError}</p>
             )}
           </div>
         )}
@@ -399,13 +458,22 @@ export function CarParkDetailSheet({
               <div className="font-medium text-slate-900 font-mono tabular-nums">
                 {routeForThisCarPark.distanceKm.toFixed(1)} km · ~{routeForThisCarPark.durationMinutes} min
               </div>
-              <button
-                type="button"
-                onClick={() => onSetRoute(null)}
-                className="text-[11px] text-slate-500 hover:text-slate-900"
-              >
-                Clear
-              </button>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowOriginPrompt(true)}
+                  className="text-[11px] text-slate-600 hover:text-slate-900"
+                >
+                  Change
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSetRoute(null)}
+                  className="text-[11px] text-slate-500 hover:text-slate-900"
+                >
+                  Clear
+                </button>
+              </div>
             </div>
             <div className="text-[11px] text-slate-500">
               From {routeForThisCarPark.originLabel}

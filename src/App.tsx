@@ -21,10 +21,13 @@ import {
   DirectionsRoute,
   TrafficIncident,
   TrainServiceAlertData,
+  UserLocation,
   VehicleLotType,
 } from './types/carpark';
 
 const SAVED_STORAGE_KEY = 'parksg_saved_carparks_v1';
+const RECENT_SEARCHES_KEY = 'parksg_recent_searches_v1';
+const MAX_RECENT_SEARCHES = 5;
 
 export default function App() {
   const [carParks, setCarParks] = useState<CarPark[]>([]);
@@ -49,6 +52,10 @@ export default function App() {
   const [categoryFilter, setCategoryFilter] = useState<'All' | CarParkCategory>('All');
   const [vehicleType, setVehicleType] = useState<VehicleLotType>('C');
 
+  const [userLocation, setUserLocation] = useState<UserLocation | null>(null);
+  const [isLocating, setIsLocating] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+
   const [selectedCarParkId, setSelectedCarParkId] = useState<string | null>(null);
   const [activeRoute, setActiveRoute] = useState<DirectionsRoute | null>(null);
   const [savedIds, setSavedIds] = useState<Set<string>>(() => {
@@ -62,6 +69,20 @@ export default function App() {
       // Ignore malformed localStorage
     }
     return new Set(['mall-ion', 'hdb-tp25', 'ura-tgm2']);
+  });
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(RECENT_SEARCHES_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed.filter((item): item is string => typeof item === 'string').slice(0, MAX_RECENT_SEARCHES);
+        }
+      }
+    } catch {
+      // Ignore malformed localStorage
+    }
+    return [];
   });
 
   const loadFeed = useCallback(async (manualRefresh = false) => {
@@ -115,29 +136,53 @@ export default function App() {
     }
   }, [savedIds]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(recentSearches));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [recentSearches]);
+
+  const recordRecentSearch = useCallback((rawQuery: string) => {
+    const cleaned = rawQuery.trim();
+    if (cleaned.length < 2) return;
+    setRecentSearches((prev) => {
+      const filtered = prev.filter((item) => item.toLowerCase() !== cleaned.toLowerCase());
+      return [cleaned, ...filtered].slice(0, MAX_RECENT_SEARCHES);
+    });
+  }, []);
+
   const postalLookup = useMemo(
     () => resolvePostalCode(searchQuery, carParks),
     [searchQuery, carParks]
   );
 
+  const hasActiveSearch = searchQuery.trim().length > 0;
+
   const carParksWithDistance = useMemo<CarParkWithDistance[]>(() => {
-    if (!postalLookup) {
+    const origin = postalLookup
+      ? { lat: postalLookup.lat, lng: postalLookup.lng }
+      : userLocation
+        ? { lat: userLocation.lat, lng: userLocation.lng }
+        : null;
+
+    if (!origin) {
       return carParks.map((cp) => ({ ...cp, distanceKm: null }));
     }
+
     return carParks
       .map((cp) => ({
         ...cp,
-        distanceKm: calculateHaversineKm(postalLookup.lat, postalLookup.lng, cp.lat, cp.lng),
+        distanceKm: calculateHaversineKm(origin.lat, origin.lng, cp.lat, cp.lng),
       }))
       .sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
-  }, [carParks, postalLookup]);
-
-  const hasActiveSearch = searchQuery.trim().length > 0;
+  }, [carParks, postalLookup, userLocation]);
 
   const displayedCarParks = useMemo(() => {
     const trimmed = searchQuery.trim().toLowerCase();
 
-    if (activeView === 'directory' && !hasActiveSearch) {
+    if (activeView === 'directory' && !hasActiveSearch && !userLocation) {
       return [];
     }
 
@@ -161,7 +206,7 @@ export default function App() {
       );
     });
 
-    if (postalLookup) {
+    if (postalLookup || (!hasActiveSearch && userLocation)) {
       const withinRadius = base.filter((cp) => (cp.distanceKm ?? 999) <= 3.0);
       return withinRadius.length > 0 ? withinRadius : base.slice(0, 5);
     }
@@ -172,6 +217,7 @@ export default function App() {
     searchQuery,
     hasActiveSearch,
     postalLookup,
+    userLocation,
     activeView,
     savedIds,
     categoryFilter,
@@ -179,7 +225,7 @@ export default function App() {
   ]);
 
   useEffect(() => {
-    if (activeView === 'directory' && !hasActiveSearch) {
+    if (activeView === 'directory' && !hasActiveSearch && !userLocation) {
       setSelectedCarParkId(null);
       return;
     }
@@ -191,7 +237,7 @@ export default function App() {
         setSelectedCarParkId(postalLookup.exactMatchCarParkId);
       }
     }
-  }, [activeView, hasActiveSearch, postalLookup, displayedCarParks]);
+  }, [activeView, hasActiveSearch, userLocation, postalLookup, displayedCarParks]);
 
   const selectedCarPark = useMemo(
     () =>
@@ -207,6 +253,17 @@ export default function App() {
     }
   }, [selectedCarParkId, activeRoute]);
 
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (activeView !== 'directory' || trimmed.length < 2) return;
+    if (!postalLookup && displayedCarParks.length === 0) return;
+
+    const timer = setTimeout(() => {
+      recordRecentSearch(trimmed);
+    }, 900);
+    return () => clearTimeout(timer);
+  }, [searchQuery, activeView, postalLookup, displayedCarParks.length, recordRecentSearch]);
+
   const handleToggleSave = (id: string) => {
     setSavedIds((prev) => {
       const next = new Set(prev);
@@ -216,8 +273,62 @@ export default function App() {
     });
   };
 
+  const handleSelectCarPark = (id: string) => {
+    if (searchQuery.trim().length >= 2) {
+      recordRecentSearch(searchQuery);
+    }
+    setSelectedCarParkId(id);
+  };
+
+  const handleSearchChange = (value: string) => {
+    setSearchQuery(value);
+    setLocationError(null);
+  };
+
+  const handleLocateUser = () => {
+    setLocationError(null);
+    if (!('geolocation' in navigator)) {
+      setLocationError('Geolocation is not supported in this browser.');
+      return;
+    }
+
+    setIsLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const { latitude, longitude } = pos.coords;
+        const inSingapore =
+          latitude >= 1.1 &&
+          latitude <= 1.55 &&
+          longitude >= 103.5 &&
+          longitude <= 104.2;
+
+        setIsLocating(false);
+        if (!inSingapore) {
+          setLocationError(
+            `Detected location (${latitude.toFixed(2)}, ${longitude.toFixed(2)}) is outside Singapore.`
+          );
+          return;
+        }
+
+        setUserLocation({
+          lat: latitude,
+          lng: longitude,
+          label: 'Current Location',
+        });
+        setSearchQuery('');
+      },
+      () => {
+        setIsLocating(false);
+        setLocationError('Location access denied or unavailable.');
+      },
+      { enableHighAccuracy: true, timeout: 7000 }
+    );
+  };
+
   const handleResetFilters = () => {
     setSearchQuery('');
+    setUserLocation(null);
+    setLocationError(null);
     setCategoryFilter('All');
     setVehicleType('C');
   };
@@ -253,15 +364,26 @@ export default function App() {
         <main className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
           <MinimalDirectory
             searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
+            onSearchChange={handleSearchChange}
+            onCommitSearch={recordRecentSearch}
+            recentSearches={recentSearches}
+            onClearRecentSearches={() => setRecentSearches([])}
             postalLookup={postalLookup}
+            userLocation={userLocation}
+            onUseCurrentLocation={handleLocateUser}
+            onClearUserLocation={() => {
+              setUserLocation(null);
+              setLocationError(null);
+            }}
+            isLocating={isLocating}
+            locationError={locationError}
             categoryFilter={categoryFilter}
             onCategoryChange={setCategoryFilter}
             vehicleType={vehicleType}
             onVehicleTypeChange={setVehicleType}
             carParks={displayedCarParks}
             selectedCarParkId={selectedCarParkId}
-            onSelectCarPark={setSelectedCarParkId}
+            onSelectCarPark={handleSelectCarPark}
             onResetFilters={handleResetFilters}
             isLoading={isLoading}
             isSavedView={activeView === 'saved'}
@@ -272,8 +394,13 @@ export default function App() {
             <SingaporeMap
               carParks={displayedCarParks}
               selectedCarParkId={selectedCarParkId}
-              onSelectCarPark={setSelectedCarParkId}
+              onSelectCarPark={handleSelectCarPark}
               postalLookup={postalLookup}
+              userLocation={
+                activeView === 'directory' && !hasActiveSearch && !postalLookup
+                  ? userLocation
+                  : null
+              }
               vehicleType={vehicleType}
               activeRoute={activeRoute}
               trafficIncidents={trafficIncidents}
@@ -285,6 +412,8 @@ export default function App() {
               carPark={selectedCarPark}
               allCarParks={carParks}
               postalLookup={postalLookup}
+              userLocation={userLocation}
+              onSaveUserLocation={setUserLocation}
               isSaved={selectedCarPark ? savedIds.has(selectedCarPark.id) : false}
               onToggleSave={handleToggleSave}
               onClose={() => {

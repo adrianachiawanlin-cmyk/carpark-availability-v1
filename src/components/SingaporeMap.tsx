@@ -6,6 +6,7 @@ import {
   DirectionsRoute,
   PostalLookupResult,
   TrafficIncident,
+  UserLocation,
   VehicleLotType,
 } from '../types/carpark';
 
@@ -14,6 +15,7 @@ interface SingaporeMapProps {
   selectedCarParkId: string | null;
   onSelectCarPark: (id: string) => void;
   postalLookup: PostalLookupResult | null;
+  userLocation?: UserLocation | null;
   vehicleType: VehicleLotType;
   activeRoute: DirectionsRoute | null;
   trafficIncidents?: TrafficIncident[];
@@ -122,6 +124,7 @@ export function SingaporeMap({
   selectedCarParkId,
   onSelectCarPark,
   postalLookup,
+  userLocation = null,
   vehicleType,
   activeRoute,
   trafficIncidents = [],
@@ -345,6 +348,35 @@ export function SingaporeMap({
       return;
     }
 
+    if (userLocation) {
+      L.circle([userLocation.lat, userLocation.lng], {
+        radius: 3000,
+        color: '#2563eb',
+        weight: 1.5,
+        dashArray: '6 5',
+        fillColor: '#3b82f6',
+        fillOpacity: 0.08,
+        interactive: false,
+      }).addTo(postalLayer);
+
+      const pin = L.circleMarker([userLocation.lat, userLocation.lng], {
+        radius: 7,
+        color: '#ffffff',
+        weight: 2,
+        fillColor: '#1d4ed8',
+        fillOpacity: 1,
+      });
+
+      pin.bindTooltip(userLocation.label, {
+        direction: 'top',
+        offset: [0, -6],
+      });
+
+      pin.addTo(postalLayer);
+      map.flyTo([userLocation.lat, userLocation.lng], 13.5, { duration: 0.5 });
+      return;
+    }
+
     if (carParks.length === 0) {
       map.fitBounds(SINGAPORE_BOUNDS, { padding: [24, 24], animate: true });
     } else if (carParks.length === 1) {
@@ -353,7 +385,7 @@ export function SingaporeMap({
       const bounds = L.latLngBounds(carParks.map((cp) => [cp.lat, cp.lng] as [number, number]));
       map.fitBounds(bounds, { padding: [48, 48], maxZoom: 15, animate: true });
     }
-  }, [postalLookup, carParks, activeRoute, selectedIncidentId]);
+  }, [postalLookup, userLocation, carParks, activeRoute, selectedIncidentId]);
 
   // Render driving route polyline & origin marker when directions are active
   useEffect(() => {

@@ -127,3 +127,9 @@ export interface TrainServiceAlertData {
   affectedSegments: TrainAffectedSegment[];
   messages: TrainAlertMessage[];
 }
+
+export interface UserLocation {
+  lat: number;
+  lng: number;
+  label: string;
+}
