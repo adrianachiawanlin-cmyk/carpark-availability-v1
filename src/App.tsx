@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiIntegrationView } from './components/ApiIntegrationView';
 import { CarParkDetailSheet } from './components/CarParkDetailSheet';
 import { DiscussionView } from './components/DiscussionView';
+import { DisqusFeedback } from './components/DisqusFeedback';
 import { MinimalDirectory } from './components/MinimalDirectory';
 import { SingaporeMap } from './components/SingaporeMap';
 import { TopBar } from './components/TopBar';
@@ -59,6 +60,7 @@ export default function App() {
 
   const [selectedCarParkId, setSelectedCarParkId] = useState<string | null>(null);
   const [activeRoute, setActiveRoute] = useState<DirectionsRoute | null>(null);
+  const [isSheetCommentsOpen, setIsSheetCommentsOpen] = useState(false);
   const [savedIds, setSavedIds] = useState<Set<string>>(() => {
     try {
       const raw = localStorage.getItem(SAVED_STORAGE_KEY);
@@ -252,6 +254,7 @@ export default function App() {
     if (!selectedCarParkId || (activeRoute && activeRoute.destinationId !== selectedCarParkId)) {
       setActiveRoute(null);
     }
+    setIsSheetCommentsOpen(false);
   }, [selectedCarParkId, activeRoute]);
 
   useEffect(() => {
@@ -367,69 +370,104 @@ export default function App() {
           selectedCarParkName={selectedCarPark?.name ?? null}
         />
       ) : (
-        <main className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
-          <MinimalDirectory
-            searchQuery={searchQuery}
-            onSearchChange={handleSearchChange}
-            onCommitSearch={recordRecentSearch}
-            recentSearches={recentSearches}
-            onClearRecentSearches={() => setRecentSearches([])}
-            postalLookup={postalLookup}
-            userLocation={userLocation}
-            onUseCurrentLocation={handleLocateUser}
-            onClearUserLocation={() => {
-              setUserLocation(null);
-              setLocationError(null);
-            }}
-            isLocating={isLocating}
-            locationError={locationError}
-            categoryFilter={categoryFilter}
-            onCategoryChange={setCategoryFilter}
-            vehicleType={vehicleType}
-            onVehicleTypeChange={setVehicleType}
-            carParks={displayedCarParks}
-            selectedCarParkId={selectedCarParkId}
-            onSelectCarPark={handleSelectCarPark}
-            onResetFilters={handleResetFilters}
-            isLoading={isLoading}
-            isSavedView={activeView === 'saved'}
-            hasActiveSearch={hasActiveSearch}
-          />
-
-          <div className="relative flex-1 min-h-[340px] h-full">
-            <SingaporeMap
+        <main className="flex-1 overflow-y-auto bg-white">
+          <div className="h-[calc(100vh-3.5rem)] min-h-[520px] flex flex-col lg:flex-row overflow-hidden">
+            <MinimalDirectory
+              searchQuery={searchQuery}
+              onSearchChange={handleSearchChange}
+              onCommitSearch={recordRecentSearch}
+              recentSearches={recentSearches}
+              onClearRecentSearches={() => setRecentSearches([])}
+              postalLookup={postalLookup}
+              userLocation={userLocation}
+              onUseCurrentLocation={handleLocateUser}
+              onClearUserLocation={() => {
+                setUserLocation(null);
+                setLocationError(null);
+              }}
+              isLocating={isLocating}
+              locationError={locationError}
+              categoryFilter={categoryFilter}
+              onCategoryChange={setCategoryFilter}
+              vehicleType={vehicleType}
+              onVehicleTypeChange={setVehicleType}
               carParks={displayedCarParks}
               selectedCarParkId={selectedCarParkId}
               onSelectCarPark={handleSelectCarPark}
-              postalLookup={postalLookup}
-              userLocation={
-                activeView === 'directory' && !hasActiveSearch && !postalLookup
-                  ? userLocation
-                  : null
-              }
-              vehicleType={vehicleType}
-              activeRoute={activeRoute}
-              trafficIncidents={trafficIncidents}
-              showTrafficIncidents={showTrafficOnMap}
-              onToggleTrafficIncidents={() => setShowTrafficOnMap((v) => !v)}
+              onResetFilters={handleResetFilters}
+              isLoading={isLoading}
+              isSavedView={activeView === 'saved'}
+              hasActiveSearch={hasActiveSearch}
             />
 
-            <CarParkDetailSheet
-              carPark={selectedCarPark}
-              allCarParks={carParks}
-              postalLookup={postalLookup}
-              userLocation={userLocation}
-              onSaveUserLocation={setUserLocation}
-              isSaved={selectedCarPark ? savedIds.has(selectedCarPark.id) : false}
-              onToggleSave={handleToggleSave}
-              onClose={() => {
-                setSelectedCarParkId(null);
-                setActiveRoute(null);
-              }}
-              activeRoute={activeRoute}
-              onSetRoute={setActiveRoute}
-            />
+            <div className="relative flex-1 min-h-[340px] h-full">
+              <SingaporeMap
+                carParks={displayedCarParks}
+                selectedCarParkId={selectedCarParkId}
+                onSelectCarPark={handleSelectCarPark}
+                postalLookup={postalLookup}
+                userLocation={
+                  activeView === 'directory' && !hasActiveSearch && !postalLookup
+                    ? userLocation
+                    : null
+                }
+                vehicleType={vehicleType}
+                activeRoute={activeRoute}
+                trafficIncidents={trafficIncidents}
+                showTrafficIncidents={showTrafficOnMap}
+                onToggleTrafficIncidents={() => setShowTrafficOnMap((v) => !v)}
+              />
+
+              <CarParkDetailSheet
+                carPark={selectedCarPark}
+                allCarParks={carParks}
+                postalLookup={postalLookup}
+                userLocation={userLocation}
+                onSaveUserLocation={setUserLocation}
+                isSaved={selectedCarPark ? savedIds.has(selectedCarPark.id) : false}
+                onToggleSave={handleToggleSave}
+                onClose={() => {
+                  setSelectedCarParkId(null);
+                  setActiveRoute(null);
+                  setIsSheetCommentsOpen(false);
+                }}
+                activeRoute={activeRoute}
+                onSetRoute={setActiveRoute}
+                isCommentsOpen={isSheetCommentsOpen}
+                onToggleComments={() => setIsSheetCommentsOpen((v) => !v)}
+              />
+            </div>
           </div>
+
+          <section
+            id="feedback"
+            aria-label="Feedback"
+            className="border-t border-slate-200 bg-white"
+          >
+            <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 space-y-5">
+              <div className="border-b border-slate-100 pb-3 space-y-1">
+                <h2 className="text-base font-semibold text-slate-900 tracking-tight">
+                  Feedback & Carpark Updates
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Leave feedback on ParkSG, report lot discrepancies, or share local parking tips.
+                </p>
+              </div>
+
+              <div className="min-h-[240px]">
+                <DisqusFeedback
+                  shortname="carpark-lots"
+                  url={
+                    typeof window !== 'undefined'
+                      ? window.location.origin
+                      : 'https://parksg.app'
+                  }
+                  identifier="parksg-feedback"
+                  title="ParkSG Feedback & Carpark Updates"
+                />
+              </div>
+            </div>
+          </section>
         </main>
       )}
     </div>

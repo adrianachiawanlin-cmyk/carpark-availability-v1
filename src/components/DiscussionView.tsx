@@ -1,4 +1,4 @@
-import { DiscussionEmbed } from 'disqus-react';
+import { DisqusFeedback } from './DisqusFeedback';
 
 interface DiscussionViewProps {
   selectedCarParkName?: string | null;
@@ -31,15 +31,11 @@ export function DiscussionView({
         </div>
 
         <div className="min-h-[320px]">
-          <DiscussionEmbed
-            key={identifier}
+          <DisqusFeedback
             shortname="carpark-lots"
-            config={{
-              url,
-              identifier,
-              title,
-              language: 'en',
-            }}
+            url={url}
+            identifier={identifier}
+            title={title}
           />
         </div>
       </div>

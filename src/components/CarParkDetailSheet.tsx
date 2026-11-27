@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { DiscussionEmbed } from 'disqus-react';
 import { Bookmark, Check, Copy, ExternalLink, LocateFixed, MessageSquare, Navigation, X } from 'lucide-react';
+import { DisqusFeedback } from './DisqusFeedback';
 import { resolvePostalCode } from '../data/singaporePostalSectors';
 import {
   fetchCarParkRates,
@@ -28,6 +28,8 @@ interface CarParkDetailSheetProps {
   onClose: () => void;
   activeRoute: DirectionsRoute | null;
   onSetRoute: (route: DirectionsRoute | null) => void;
+  isCommentsOpen: boolean;
+  onToggleComments: () => void;
 }
 
 export function CarParkDetailSheet({
@@ -41,6 +43,8 @@ export function CarParkDetailSheet({
   onClose,
   activeRoute,
   onSetRoute,
+  isCommentsOpen,
+  onToggleComments,
 }: CarParkDetailSheetProps) {
   const [copiedPostal, setCopiedPostal] = useState(false);
   const [liveRate, setLiveRate] = useState<DataGovRateInfo | null>(null);
@@ -50,7 +54,6 @@ export function CarParkDetailSheet({
   const [originPostalInput, setOriginPostalInput] = useState('');
   const [originError, setOriginError] = useState('');
   const [loadingRoute, setLoadingRoute] = useState(false);
-  const [showComments, setShowComments] = useState(false);
 
   // Fetch live Data.gov.sg rates (d_9f6056bdb6b1dfba57f063593e4f34ae) when car park is selected
   useEffect(() => {
@@ -62,7 +65,6 @@ export function CarParkDetailSheet({
     setLoadingRate(true);
     setShowOriginPrompt(false);
     setOriginError('');
-    setShowComments(false);
 
     fetchCarParkRates(carPark.name).then((rate) => {
       if (!active) return;
@@ -213,7 +215,7 @@ export function CarParkDetailSheet({
       role="dialog"
       aria-label={carPark.name}
       className={`absolute bottom-3 right-3 left-3 sm:left-auto ${
-        showComments ? 'sm:w-[440px]' : 'sm:w-[360px]'
+        isCommentsOpen ? 'sm:w-[440px]' : 'sm:w-[360px]'
       } max-h-[82%] overflow-y-auto z-[450] bg-white/95 backdrop-blur-sm border border-slate-200 rounded-xl p-4 shadow-sm space-y-3 transition-[width]`}
     >
       {/* Header */}
@@ -509,8 +511,8 @@ export function CarParkDetailSheet({
       <div className="pt-2.5 border-t border-slate-100 space-y-2.5">
         <button
           type="button"
-          onClick={() => setShowComments((prev) => !prev)}
-          aria-expanded={showComments}
+          onClick={onToggleComments}
+          aria-expanded={isCommentsOpen}
           className="w-full flex items-center justify-between text-xs font-medium text-slate-700 hover:text-slate-900 py-0.5 transition-colors"
         >
           <span className="inline-flex items-center gap-1.5">
@@ -518,21 +520,17 @@ export function CarParkDetailSheet({
             <span>Carpark Discussion</span>
           </span>
           <span className="text-[11px] text-slate-400">
-            {showComments ? 'Hide' : 'Open'}
+            {isCommentsOpen ? 'Hide' : 'Open'}
           </span>
         </button>
 
-        {showComments && (
+        {isCommentsOpen && (
           <div className="pt-1">
-            <DiscussionEmbed
-              key={carPark.id}
+            <DisqusFeedback
               shortname="carpark-lots"
-              config={{
-                url: `${window.location.origin}/?carpark=${encodeURIComponent(carPark.id)}`,
-                identifier: carPark.id,
-                title: carPark.name,
-                language: 'en',
-              }}
+              url={`${window.location.origin}/?carpark=${encodeURIComponent(carPark.id)}`}
+              identifier={carPark.id}
+              title={carPark.name}
             />
           </div>
         )}
