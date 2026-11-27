@@ -30,8 +30,6 @@ export function TopBar({
           : 'Traffic & MRT',
     },
     { id: 'saved', label: savedCount > 0 ? `Saved (${savedCount})` : 'Saved' },
-    { id: 'discussion', label: 'Discussion' },
-    { id: 'api', label: 'LTA DataMall' },
   ];
 
   return (

@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ApiIntegrationView } from './components/ApiIntegrationView';
 import { CarParkDetailSheet } from './components/CarParkDetailSheet';
-import { DiscussionView } from './components/DiscussionView';
 import { DisqusFeedback } from './components/DisqusFeedback';
 import { MinimalDirectory } from './components/MinimalDirectory';
 import { SingaporeMap } from './components/SingaporeMap';
@@ -45,9 +43,6 @@ export default function App() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [activeView, setActiveView] = useState<ActiveView>('directory');
 
-  const [feedSource, setFeedSource] = useState<'lta-datamall' | 'preview' | 'fallback'>('preview');
-  const [isLtaConfigured, setIsLtaConfigured] = useState(false);
-  const [feedError, setFeedError] = useState<string | undefined>(undefined);
   const [lastSyncedAt, setLastSyncedAt] = useState<string>('Just now');
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -96,10 +91,6 @@ export default function App() {
       fetchTrafficIncidents(),
       fetchTrainServiceAlerts(),
     ]);
-
-    setFeedSource(carParkRes.source);
-    setIsLtaConfigured(carParkRes.configured);
-    setFeedError(carParkRes.error);
 
     if (carParkRes.source === 'preview' && manualRefresh) {
       setCarParks((prev) =>
@@ -349,25 +340,11 @@ export default function App() {
         onRefreshLots={() => loadFeed(true)}
       />
 
-      {activeView === 'api' ? (
-        <main className="flex-1 overflow-y-auto bg-white">
-          <ApiIntegrationView
-            feedSource={feedSource}
-            isConfigured={isLtaConfigured}
-            lastSyncedAt={lastSyncedAt}
-            errorMessage={feedError}
-          />
-        </main>
-      ) : activeView === 'traffic' ? (
+      {activeView === 'traffic' ? (
         <TrafficAndTrainView
           incidents={trafficIncidents}
           trainAlert={trainAlert}
           lastSyncedAt={lastSyncedAt}
-        />
-      ) : activeView === 'discussion' ? (
-        <DiscussionView
-          selectedCarParkId={selectedCarPark?.id ?? null}
-          selectedCarParkName={selectedCarPark?.name ?? null}
         />
       ) : (
         <main className="flex-1 overflow-y-auto bg-white">

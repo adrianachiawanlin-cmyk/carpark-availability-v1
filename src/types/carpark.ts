@@ -6,7 +6,7 @@ export type AvailabilityStatus = 'available' | 'limited' | 'full';
 
 export type SortOption = 'nearest' | 'lots_desc' | 'rate_asc' | 'name_asc';
 
-export type ActiveView = 'directory' | 'traffic' | 'saved' | 'discussion' | 'api';
+export type ActiveView = 'directory' | 'traffic' | 'saved';
 
 export interface LotBreakdown {
   available: number;

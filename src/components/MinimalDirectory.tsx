@@ -323,14 +323,19 @@ export function MinimalDirectory({
                       <div className="text-sm font-medium text-slate-900 truncate">
                         {cp.name}
                       </div>
-                      <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5 truncate">
-                        <span>{cp.category}</span>
+                      <div className="text-xs text-slate-600 mt-0.5 truncate">
+                        <span>{cp.address}</span>
                         {cp.postalCode !== '000000' && (
                           <>
-                            <span aria-hidden="true">·</span>
-                            <span className="font-mono tabular-nums">S({cp.postalCode})</span>
+                            <span className="text-slate-400"> · </span>
+                            <span className="font-mono tabular-nums text-slate-700">
+                              S({cp.postalCode})
+                            </span>
                           </>
                         )}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1.5 truncate">
+                        <span>{cp.category}</span>
                         <span aria-hidden="true">·</span>
                         <span className="font-mono tabular-nums text-slate-700">
                           ${cp.rates.hourlyEstimateSgd.toFixed(2)}/hr
